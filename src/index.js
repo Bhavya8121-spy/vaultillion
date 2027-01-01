@@ -47,7 +47,8 @@ export default {
     let player = /(?:^|;\s*)vp=([a-f0-9-]{36})/.exec(req.headers.get('cookie') || '')?.[1], cookie = {};
     if (!player) {
       player = crypto.randomUUID();
-      cookie = { 'set-cookie': `vp=${player}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}` };
+      // Partitioned lets the game run inside another site's page, such as itch.io, without being able to follow anyone between sites.
+      cookie = { 'set-cookie': `vp=${player}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=None; Partitioned` };
     }
     const day = today(), DB = env.DB, route = req.method + ' ' + url.pathname;
     const vandy = VANDY_OPEN && url.searchParams.has('vandy'), SECTION = `a.q ${vandy ? '' : 'NOT '}LIKE 'vu-%'`;   // the two sections never mix
@@ -57,7 +58,7 @@ export default {
       if (route === 'GET /api/today') {
         const src = (/^[a-z0-9.-]{1,40}$/.exec(url.searchParams.get('from') || '') || [''])[0];
         ctx.waitUntil(DB.prepare('INSERT OR IGNORE INTO visits (day, player, src) VALUES (?, ?, ?)').bind(day, player, src).run().catch(e => console.error('visit', e.message)));
-        return json({ day, sections: VANDY_OPEN, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day, vandy).map(({ id, text, cue }) => ({ id, text, cue })), run: (await mine()).map(view) }, 200, cookie);
+        return json({ day, known: !cookie['set-cookie'], sections: VANDY_OPEN, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day, vandy).map(({ id, text, cue }) => ({ id, text, cue })), run: (await mine()).map(view) }, 200, cookie);
       }
       if (route === 'POST /api/answer') {
         if (cookie['set-cookie']) return fail(400, 'Turn on cookies for this site, then reload the page.');
