@@ -48,7 +48,7 @@ This sends eight known answers to the real judge. If the good jokes don't win, e
 
 Hide an answer from other players: `npx wrangler d1 execute vaultillion --remote --command "UPDATE answers SET show = 0 WHERE id = 123"`
 
-Settings are in `wrangler.jsonc`: the model, the most to spend in a day (`DAILY_USD`) and the most answers from one network (`IP_LIMIT`). Questions are in `src/questions.js`, in groups of five.
+Settings are in `wrangler.jsonc`: the model, the most to spend in a day (`DAILY_USD`) and the most answers from one network (`IP_LIMIT`). Questions are in `src/questions.js`, in groups of five. New starter ideas and jokes go in `seed.sql`, and the game loads them by itself after the next deploy.
 
 ## How scoring works
 

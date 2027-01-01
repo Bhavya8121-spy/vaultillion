@@ -9,5 +9,5 @@
     "DAILY_USD": "1",            // judging stops for the day once this many dollars are spent
     "IP_LIMIT": "400"            // answers a day from one network; high because a campus can share one address
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "vaultillion", "database_id": "YOUR_DATABASE_ID" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "vaultillion", "database_id": "c9dee537-08e5-4541-9c30-a51f3134c10d" }]
 }
