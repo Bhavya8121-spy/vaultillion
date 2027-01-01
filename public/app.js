@@ -163,5 +163,7 @@ $('tm').onclick=()=>{timed=!timed;try{localStorage.setItem('timer',timed?'on':'o
 
 
 size();home();requestAnimationFrame(loop);document.fonts?.ready.then(()=>txt='');document.fonts?.load?.('22px "Jersey 15"').then(()=>txt='',()=>{});
-const start=async()=>{const v=vandy;try{const d=await api('today?from='+encodeURIComponent(camefrom));if(v!==vandy)return;sections=!!d.sections;if(!sections)vandy=false;set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){if(v!==vandy)return;note=x.message;setTimeout(()=>v===vandy&&!ready&&start(),8000)}if(s==='home')home()};start();
+/* inside another site's page, some browsers block the cookie that holds a run, so offer the game on its own */
+const outside=()=>{$('app').innerHTML='<h1>Vaultillion</h1><p class="tag">Creative answers drill deeper</p><div class="gap"></div><a class="out" href="/?from=itch.io" target="_blank" rel="noopener">Play in a new tab</a>'};
+const start=async()=>{const v=vandy;try{let d=await api('today?from='+encodeURIComponent(camefrom));if(self!==top&&!d.known){d=await api('today');if(!d.known){outside();return}}if(v!==vandy)return;sections=!!d.sections;if(!sections)vandy=false;set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){if(v!==vandy)return;note=x.message;setTimeout(()=>v===vandy&&!ready&&start(),8000)}if(s==='home')home()};start();
 }
