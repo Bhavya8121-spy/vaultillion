@@ -1,0 +1,15 @@
+{
+  "name": "vaultillion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "logs": "wrangler tail",
+    "check-judge": "node scripts/check-judge.mjs",
+    "stats": "wrangler d1 execute vaultillion --remote --command \"SELECT s.day, ROUND(s.usd, 4) AS dollars, s.calls, (SELECT COUNT(DISTINCT player) FROM answers a WHERE a.day = s.day) AS players FROM spend s ORDER BY s.day DESC LIMIT 14\"",
+    "newest": "wrangler d1 execute vaultillion --remote --command \"SELECT id, show, reports, votes, funny, text FROM answers WHERE player IS NOT NULL ORDER BY id DESC LIMIT 40\""
+  },
+  "devDependencies": { "wrangler": "4.177.0" }
+}
