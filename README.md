@@ -50,6 +50,10 @@ Hide an answer from other players: `npx wrangler d1 execute vaultillion --remote
 
 Settings are in `wrangler.jsonc`: the model, the most to spend in a day (`DAILY_USD`) and the most answers from one network (`IP_LIMIT`). Questions are in `src/questions.js`, in groups of five. New starter ideas and jokes go in `seed.sql`, and the game loads them by itself after the next deploy.
 
+## Seeing who plays
+
+`/stats.html` shows visitors, players, where they came from and their feedback. It opens only with a private link. To use your own key in a copy, put the first 24 characters of its SHA-256 in `OWNER` in `src/index.js`, then open `/stats.html#your-key`. Places the game is posted are listed in `src/places.js`.
+
 ## How scoring works
 
 - **Rare, up to 45.** Halves once about 40 people have used the idea. Counted from that morning, so everyone that day is scored alike.
@@ -60,4 +64,4 @@ Settings are in `wrangler.jsonc`: the model, the most to spend in a day (`DAILY_
 
 ## What is stored
 
-Answers, ratings, a random id in a cookie, and a scrambled network address that changes daily. No names, emails or raw addresses.
+Answers, ratings, feedback, a random id in a cookie, the days it visited, the site that sent it, and a scrambled network address that changes daily. No names, emails or raw addresses.
