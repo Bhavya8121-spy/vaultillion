@@ -1,6 +1,7 @@
 // Vaultillion server: a Cloudflare Worker. The Claude key lives here as a secret and never reaches a player.
 import { today, dayNumber, todaysSet, question, isVandy, VANDY_OPEN, PER_DAY } from './questions.js';
 import SEED from '../seed.sql';
+import { PLACES } from './places.js';
 import { judge, score, parts, norm, LAUGH } from './judge.js';
 
 const FIRST = 20818;                              // day number of heist #1 (31 Dec 2026)
@@ -11,11 +12,16 @@ const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 const VOTE = [1, 5, 9], CROWD = '((a.funny * 5.0 + a.vsum) / (5 + a.votes))';
 const tierOf = r => (r >= LAUGH ? 4 : r >= 5.5 ? 3 : r >= 4 ? 2 : r >= 2 ? 1 : 0);
 
+// The stats page opens only with the owner's key. This is the key's fingerprint, which can't be turned back into the key.
+const OWNER = '822e01d71bd8282c93df29e2';
 // New starter ideas and answers load themselves after an update, once, so publishing needs no database step.
 let loaded = null;
 const load = DB => loaded ||= (async () => {
   const v = await sha(SEED);
-  await DB.prepare('CREATE TABLE IF NOT EXISTS seeds (v TEXT PRIMARY KEY)').run();
+  await DB.batch(['CREATE TABLE IF NOT EXISTS seeds (v TEXT PRIMARY KEY)',
+    'CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, player TEXT NOT NULL, src TEXT NOT NULL DEFAULT \'\', PRIMARY KEY (day, player))',
+    'CREATE TABLE IF NOT EXISTS feedback (day TEXT NOT NULL, player TEXT NOT NULL, text TEXT NOT NULL, quote INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, player))',
+    'CREATE TABLE IF NOT EXISTS owners (player TEXT PRIMARY KEY)'].map(s => DB.prepare(s)));
   if (!(await DB.prepare('INSERT OR IGNORE INTO seeds (v) VALUES (?)').bind(v).run()).meta.changes) return;
   try { await DB.batch(SEED.split(/;\n/).filter(s => s.trim()).map(s => DB.prepare(s))); }
   catch (e) { await DB.prepare('DELETE FROM seeds WHERE v = ?').bind(v).run(); throw e; }
@@ -48,7 +54,11 @@ export default {
     const mine = async () => (await DB.prepare(`SELECT a.*, i.name FROM answers a LEFT JOIN ideas i ON i.id = a.idea WHERE a.player = ? AND a.day = ? AND ${SECTION} ORDER BY a.id`).bind(player, day).all()).results;
     await load(DB);
     try {
-      if (route === 'GET /api/today') return json({ day, sections: VANDY_OPEN, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day, vandy).map(({ id, text, cue }) => ({ id, text, cue })), run: (await mine()).map(view) }, 200, cookie);
+      if (route === 'GET /api/today') {
+        const src = (/^[a-z0-9.-]{1,40}$/.exec(url.searchParams.get('from') || '') || [''])[0];
+        ctx.waitUntil(DB.prepare('INSERT OR IGNORE INTO visits (day, player, src) VALUES (?, ?, ?)').bind(day, player, src).run().catch(e => console.error('visit', e.message)));
+        return json({ day, sections: VANDY_OPEN, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day, vandy).map(({ id, text, cue }) => ({ id, text, cue })), run: (await mine()).map(view) }, 200, cookie);
+      }
       if (route === 'POST /api/answer') {
         if (cookie['set-cookie']) return fail(400, 'Turn on cookies for this site, then reload the page.');
         return await answer(req, env, player, day);
@@ -80,6 +90,19 @@ export default {
         const before = tierOf((a.funny * 5 + a.vsum) / (5 + a.votes)), now = tierOf((a.funny * 5 + a.vsum + VOTE[vote]) / (6 + a.votes));
         return json({ tier: now, moved: now - before, votes: a.votes + 1 });
       }
+      if (route === 'POST /api/feedback') {
+        const b = await req.json(), t = String(b.text || '').trim().slice(0, 600);
+        if (!(await mine()).length) return fail(403, 'Play a question first, then tell us what you thought.');
+        if (!t) return fail(400, 'Write something first.');
+        await DB.prepare('INSERT INTO feedback (day, player, text, quote) VALUES (?, ?, ?, ?) ON CONFLICT (day, player) DO UPDATE SET text = excluded.text, quote = excluded.quote').bind(day, player, t, b.quote === true ? 1 : 0).run();
+        return json({ ok: true });
+      }
+      if (route === 'GET /api/stats') {
+        if (await sha(req.headers.get('x-key') || '') !== OWNER) return fail(403, 'That link isn’t right. Use the full private link, including the part after #.');
+        // Whoever holds the key is the owner, so this browser's own games are left out of the numbers.
+        await DB.prepare('INSERT OR IGNORE INTO owners (player) VALUES (?)').bind(player).run();
+        return json({ today: day, places: PLACES, ...await stats(DB) }, 200, cookie);
+      }
       return fail(404, 'Nothing here.');
     } catch (e) {
       console.error(route, e.message);
@@ -87,6 +110,22 @@ export default {
     }
   },
 };
+
+async function stats(DB) {
+  const real = 'player IS NOT NULL AND player NOT IN (SELECT player FROM owners)';
+  // One row per player per day: questions answered and score.
+  const runs = `(SELECT day, player, COUNT(*) AS n, SUM(score) AS t FROM answers WHERE ${real} GROUP BY day, player)`;
+  const first = `(SELECT player, src, MIN(day) AS day FROM visits WHERE ${real} GROUP BY player)`;
+  const [totals, days, sources, questions, feedback, money] = (await DB.batch([
+    DB.prepare(`SELECT (SELECT COUNT(DISTINCT player) FROM visits WHERE ${real}) AS visitors, COUNT(DISTINCT player) AS players, COUNT(DISTINCT CASE WHEN n >= 5 THEN player END) AS finished, (SELECT COUNT(*) FROM (SELECT player FROM ${runs} GROUP BY player HAVING COUNT(*) > 1)) AS returned FROM ${runs}`),
+    DB.prepare(`SELECT d.day, (SELECT COUNT(*) FROM visits v WHERE v.day = d.day AND v.${real}) AS visitors, (SELECT COUNT(*) FROM ${runs} r WHERE r.day = d.day) AS players, (SELECT COUNT(*) FROM ${runs} r WHERE r.day = d.day AND n >= 5) AS finished, (SELECT ROUND(AVG(t)) FROM ${runs} r WHERE r.day = d.day AND n >= 5) AS score FROM (SELECT day FROM visits UNION SELECT day FROM answers WHERE player IS NOT NULL) d ORDER BY d.day DESC LIMIT 30`),
+    DB.prepare(`SELECT f.src, COUNT(*) AS visitors, SUM(EXISTS (SELECT 1 FROM answers a WHERE a.player = f.player)) AS players, SUM(EXISTS (SELECT 1 FROM ${runs} r WHERE r.player = f.player AND r.n >= 5)) AS finished FROM ${first} f GROUP BY f.src ORDER BY visitors DESC`),
+    DB.prepare(`SELECT q, COUNT(*) AS n, ROUND(AVG(score)) AS score, SUM(funny >= ${LAUGH}) AS laughs, SUM(norm = '') AS skipped FROM answers WHERE ${real} GROUP BY q ORDER BY n DESC`),
+    DB.prepare(`SELECT day, text, quote FROM feedback WHERE ${real} ORDER BY day DESC, rowid DESC LIMIT 100`),
+    DB.prepare('SELECT ROUND(SUM(usd), 2) AS usd FROM spend'),
+  ])).map(r => r.results);
+  return { totals: totals[0], days, sources, questions: questions.map(x => ({ ...x, text: question(x.q)?.text || x.q })), feedback, usd: money[0]?.usd || 0 };
+}
 
 async function answer(req, env, player, day) {
   const DB = env.DB, body = await req.json().catch(() => ({}));
