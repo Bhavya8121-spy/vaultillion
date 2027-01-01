@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Vaultillion stats</title><link rel="icon" href="/icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#faf6ee;--ink:#2b1420;--dim:#75606a;--line:#e2d8cb;--card:#fff;--gold:#a86400;--ok:#1d7a46}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1017;--ink:#f8ecd8;--dim:#b9a59c;--line:#432a37;--card:#291722;--gold:#ffc53d;--ok:#6fd598}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:980px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:28px;margin:0}h2{font-size:20px;margin:36px 0 10px}p{margin:4px 0}.dim{color:var(--dim)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px}.tiles div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}.tiles b{display:block;font-size:32px;line-height:1.15;font-variant-numeric:tabular-nums}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}thead th{border:0;color:var(--dim);font-weight:500;font-size:14px;white-space:nowrap}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+a{color:inherit}.Live{color:var(--ok)}.To{color:var(--gold)}blockquote{margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere}blockquote small{display:block;color:var(--dim);margin-top:6px}
+</style></head><body><main id="m"><p>Loading…</p></main>
+<script>
+(async()=>{
+const m=document.getElementById('m'),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
+const table=(heads,rows)=>{const w=el('div',null,'wrap'),t=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');heads.forEach(x=>r.append(el('th',x.replace('#',''),x[0]==='#'?'n':'')));h.append(r);rows.forEach(c=>{const q=el('tr');c.forEach((x,i)=>{const d=el('td',x instanceof Node?null:x,heads[i][0]==='#'?'n':'');if(x instanceof Node)d.append(x);q.append(d)});b.append(q)});t.append(h,b);w.append(t);return w};
+let d;try{const r=await fetch('/api/stats',{headers:{'x-key':decodeURIComponent(location.hash.slice(1))}});d=await r.json();if(!r.ok)throw Error(d.error)}catch(x){m.replaceChildren(el('h1','Vaultillion stats'),el('p',x.message));return}
+const T=d.totals,out=[el('h1','Vaultillion stats'),el('p','Days turn over at midnight Eastern. Games you play in this browser aren’t counted.','dim')];
+const tiles=el('div',null,'tiles');[[T.visitors,'people visited'],[T.players,`played (${pct(T.players,T.visitors)} of visitors)`],[T.finished,`finished (${pct(T.finished,T.players)} of players)`],[T.returned,'came back another day'],[d.feedback.length,'sent feedback'],['$'+Number(d.usd).toFixed(2),'spent on judging']].forEach(([n,l])=>{const t=el('div');t.append(el('b',n),el('span',l,'dim'));tiles.append(t)});out.push(tiles);
+out.push(el('h2','Feedback'));if(!d.feedback.length)out.push(el('p','None yet.','dim'));d.feedback.forEach(f=>{const q=el('blockquote',f.text);q.append(el('small',f.day+(f.quote?' · OK to quote':' · private')));out.push(q)});
+out.push(el('h2','Where the game is posted'));const left=new Map(d.sources.map(s=>[s.src,s])),link=p=>{if(!p.url)return p.name;const a=el('a',p.name);a.href=p.url;a.target='_blank';a.rel='noopener';return a};
+const rows=d.places.map(p=>{let v=0,pl=0,f=0;for(const [k,s] of [...left])if(p.from.some(h=>k===h||k.endsWith('.'+h))){v+=s.visitors;pl+=s.players;f+=s.finished;left.delete(k)}return [link(p),el('span',p.state,p.state.split(' ')[0]),p.note,v,pl,f]});
+for(const [k,s] of left)rows.push([k||'Direct, or unknown','','',s.visitors,s.players,s.finished]);
+out.push(table(['Place','Status','Notes','#Visitors','#Played','#Finished'],rows));
+out.push(el('h2','Day by day'),d.days.length?table(['Day','#Visitors','#Played','#Finished','#Average score'],d.days.map(x=>[x.day,x.visitors,x.players,x.finished,x.score??'–'])):el('p','Nothing yet.','dim'));
+out.push(el('h2','Questions'),d.questions.length?table(['Question','#Answers','#Average score','#Made MIDAS laugh','#Ran out of time'],d.questions.map(q=>[q.text,q.n,q.score,q.laughs,q.skipped])):el('p','Nothing yet.','dim'));
+m.replaceChildren(...out)})();
+</script></body></html>

@@ -2,11 +2,12 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const N=5,SEC=90,PR=[[75,'$1 thousand'],[175,'$1 million'],[275,'$1 billion'],[350,'$100 billion'],[425,'$1 trillion']];
-let set=[],heist=1,run=[],busy=false,ready=false,note='Waking MIDAS up…',s='home',timer=0,left=SEC,timed=true,draft='',after=null,vandy=new URLSearchParams(location.search).has('vandy'),sections=false;
+let set=[],heist=1,run=[],busy=false,ready=false,note='Waking MIDAS up…',s='home',timer=0,left=SEC,timed=true,draft='',after=null,vandy=new URLSearchParams(location.search).has('vandy'),sections=false,told=false;
+const camefrom=(()=>{const p=new URLSearchParams(location.search).get('from');if(p)return p.toLowerCase();try{const h=new URL(document.referrer).hostname.replace(/^www\./,'');return h===location.hostname?'':h}catch{return ''}})();
 const text=q=>set.find(x=>x.id===q)?.text||'',cue=q=>set.find(x=>x.id===q)?.cue||'';
 const total=()=>run.reduce((a,r)=>a+r.s,0);
 const prize=()=>{const t=total(),i=Math.max(PR.findLastIndex(p=>t>=p[0]),run.some(r=>r.laugh)?2:-1);return i<0?'$0':PR[i][1]};
-async function api(path,body){let r;try{r=await fetch('/api/'+path+(vandy?'?vandy':''),body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})}catch{throw Error('No connection. Check your internet and try again.')}
+async function api(path,body){let r;try{r=await fetch('/api/'+path+(vandy?(path.includes('?')?'&':'?')+'vandy':''),body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})}catch{throw Error('No connection. Check your internet and try again.')}
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Something jammed. Try again in a moment.');return d}
 
 /* sound effects, made in the browser: "win" is a vault bolt, a cash register and coins; "up" is a lift bell; "no" is a dull clunk */
@@ -129,9 +130,10 @@ function card(){const r=run.at(-1),i=tierOf(r),last=run.length>=N;depth=goal=tot
  if($('ic'))icon($('ic'),i);$('nx').onclick=()=>show(last?'end':'play');$('nx').focus({preventScroll:true})}
 const MARK=['🪙','💵','🟨','💎','👑'];
 function end(){const t=total(),nx=PR.find(p=>t<p[0]);mood=t>=275?'laugh':'awake';depth=goal=t;mark=null;
- $('app').innerHTML=`${hud(label())}<div class="gap"></div><div class="box card"><p class="dim">You drilled ${t} of 500 metres and stole</p><h2 class="t2 money">${prize()}</h2><p class="dim">${t>=425?'That’s the whole vault. It’s pretend, but still.':run.some(r=>r.laugh)&&t<275?'MIDAS laughed, so you leave with at least $1 billion.':nx?`${nx[0]-t} metres short of ${nx[1]}`:''}</p><p id="beat"></p><ol class="log">${run.map(r=>`<li><canvas data-i="${tierOf(r)}"></canvas><span>${esc(r.text||'No answer')}<br><small>${esc(text(r.q))}</small></span><b class="t${tierOf(r)}">+${r.s}</b></li>`).join('')}</ol></div><button class="go" id="copy">Copy my result</button><div class="row"><button id="rt">Rate other answers</button><button id="bs">Best answers</button><button id="hm">Front page</button></div>`;
+ $('app').innerHTML=`${hud(label())}<div class="gap"></div><div class="box card"><p class="dim">You drilled ${t} of 500 metres and stole</p><h2 class="t2 money">${prize()}</h2><p class="dim">${t>=425?'That’s the whole vault. It’s pretend, but still.':run.some(r=>r.laugh)&&t<275?'MIDAS laughed, so you leave with at least $1 billion.':nx?`${nx[0]-t} metres short of ${nx[1]}`:''}</p><p id="beat"></p><ol class="log">${run.map(r=>`<li><canvas data-i="${tierOf(r)}"></canvas><span>${esc(r.text||'No answer')}<br><small>${esc(text(r.q))}</small></span><b class="t${tierOf(r)}">+${r.s}</b></li>`).join('')}</ol></div><button class="go" id="copy">Challenge a friend</button>${told?'<p class="box dim">Thanks, your feedback went to the student who made this.</p>':`<form class="box" id="fb"><label for="ft">I’m a student and this is my project. Which score felt unfair, and what would you change?</label><textarea id="ft" rows="2" maxlength="600"></textarea><label class="ck"><input type="checkbox" id="fq"> You can quote this, without my name</label><button id="fs">Send feedback</button><p class="err" id="fe" role="alert"></p></form>`}<div class="row"><button id="rt">Rate other answers</button><button id="bs">Best answers</button><button id="hm">Front page</button></div>`;
  document.querySelectorAll('.log canvas').forEach(e=>icon(e,+e.dataset.i));
- $('copy').onclick=e=>copy(`Vaultillion${vandy?' Vandy edition':''} #${heist}\n${run.map(r=>r.s?MARK[tierOf(r)]:'⬛').join('')} ${t} m\nI stole ${prize()} (pretend money)\n${location.origin}${vandy?'/?vandy':''}`,e.target);
+ $('copy').onclick=e=>share(`Vaultillion${vandy?' Vandy edition':''} #${heist}\n${run.map(r=>r.s?MARK[tierOf(r)]:'⬛').join('')} ${t} m\nI stole ${prize()} (pretend money)\nCan you beat it? ${location.origin}/?${vandy?'vandy&':''}from=share`,e.target);
+ if($('fb'))$('fb').onsubmit=async e=>{e.preventDefault();$('fs').disabled=true;$('fe').textContent='';try{await api('feedback',{text:$('ft').value,quote:$('fq').checked});told=true;if(s==='end')show('end')}catch(x){$('fe').textContent=x.message;$('fs').disabled=false}};
  $('rt').onclick=()=>show('rate');$('bs').onclick=()=>show('best');$('hm').onclick=()=>show('home');
  const b=()=>{if(s==='end'&&after?.beat!=null)$('beat').textContent=`Deeper than ${after.beat}% of today’s ${after.players} finished heists`};
  after?b():api('after').then(d=>{after=d;b()},()=>{})}
@@ -150,6 +152,8 @@ $('tiers').innerHTML=T.map((t,i)=>`<div><canvas></canvas><span class="t${i}">${t
 
 
 /* ---- buttons that are always there ---- */
+/* phones open their own share sheet; everywhere else the result is copied */
+const share=async(t,b)=>{if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({text:t});return}catch(x){if(x.name==='AbortError')return}}copy(t,b)};
 const copy=async(t,b)=>{const o=b.textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch{b.textContent='Copy blocked'}setTimeout(()=>b.textContent=o,1600)};
 document.addEventListener('click',e=>{const d=e.target.dataset;if(d?.open)$(d.open).showModal();if(d&&'close' in d)e.target.closest('dialog').close()});
 const sndText=()=>{$('snd').innerHTML=`<svg width="24" height="24" viewBox="0 0 12 12" fill="#fff1cf"><path d="M1 4h2v4H1zM3 3h2v6H3zM5 1h1v10H5z"/>${sound?'<path d="M8 4h1v4H8zM10 2h1v8h-1z"/>':'<path d="M8 4h1v1H8zM10 4h1v1h-1zM9 5h1v2H9zM8 7h1v1H8zM10 7h1v1h-1z"/>'}</svg>`;$('snd').setAttribute('aria-pressed',sound)};sndText();
@@ -159,5 +163,5 @@ $('tm').onclick=()=>{timed=!timed;try{localStorage.setItem('timer',timed?'on':'o
 
 
 size();home();requestAnimationFrame(loop);document.fonts?.ready.then(()=>txt='');document.fonts?.load?.('22px "Jersey 15"').then(()=>txt='',()=>{});
-const start=async()=>{const v=vandy;try{const d=await api('today');if(v!==vandy)return;sections=!!d.sections;if(!sections)vandy=false;set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){if(v!==vandy)return;note=x.message;setTimeout(()=>v===vandy&&!ready&&start(),8000)}if(s==='home')home()};start();
+const start=async()=>{const v=vandy;try{const d=await api('today?from='+encodeURIComponent(camefrom));if(v!==vandy)return;sections=!!d.sections;if(!sections)vandy=false;set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){if(v!==vandy)return;note=x.message;setTimeout(()=>v===vandy&&!ready&&start(),8000)}if(s==='home')home()};start();
 }

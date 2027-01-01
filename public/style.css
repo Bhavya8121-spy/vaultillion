@@ -42,3 +42,4 @@ dialog h2{font-size:34px;margin-bottom:10px}dialog .x{float:right}dialog p+p,dia
 @media(max-width:700px){.hud{min-height:44px;align-items:center;flex:none}.play .gap{order:5}.play .hud{order:0}.play .box{order:1}.play .time{order:2}.play form{order:3}h1{margin-top:52px}}
 
 .small{font-size:22px!important}#form{display:grid;gap:10px}.money{font-size:clamp(46px,7vw,68px)!important}.joke{font-size:27px;margin:12px 0;overflow-wrap:anywhere}.link{background:none;box-shadow:none;border:0;color:var(--dim);font-size:18px;text-decoration:underline;margin-top:8px}.link:hover:enabled{background:none;color:var(--ink)}
+#fb label{display:block;margin-bottom:8px}#fb .ck{display:flex;gap:10px;align-items:center;margin:10px 0;color:var(--dim)}#fb input{width:22px;height:22px;flex:none;accent-color:var(--gold)}#fb button{width:100%}
