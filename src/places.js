@@ -2,7 +2,7 @@
 export const PLACES = [
   { name: 'Friends and group chats', from: ['friends'], state: 'To do', note: 'Share the link ending in /?from=friends' },
   { name: 'Shared results', from: ['share'], state: 'Live', note: 'Players who copy their result bring these' },
-  { name: 'itch.io', from: ['itch.io', 'itch.zone'], url: 'https://bhavya8121-spy.itch.io/vaultillion', state: 'Live', note: 'Since 1 Jan' },
+  { name: 'itch.io', from: ['itch.io', 'itch.zone'], url: 'https://bhavya8121-spy.itch.io/vaultillion', state: 'Live', note: 'Since 1 Jan. In the feedback event until 1 Feb' },
   { name: 'X', from: ['t.co', 'x.com'], url: 'https://x.com/BhavyaPate94716', state: 'Live', note: 'Posts scheduled through 6 Jan' },
   { name: 'GitHub', from: ['github.com'], url: 'https://github.com/Bhavya8121-spy/vaultillion', state: 'Live', note: 'Since 1 Jan' },
   { name: 'Listdle', from: ['listdle.com'], url: 'https://listdle.com', state: 'In review', note: 'Sent 1 Jan. Takes about a week' },
@@ -15,6 +15,9 @@ export const PLACES = [
   { name: 'AllThings.How', from: ['allthings.how'], url: 'https://allthings.how/contact/', state: 'In review', note: 'Pitch sent 1 Jan' },
   { name: 'YouTube', from: ['youtube', 'youtube.com', 'youtu.be'], url: 'https://www.youtube.com/@playvaultillion', state: 'Live', note: 'First Short posted 1 Jan' },
   { name: 'Instagram', from: ['instagram', 'instagram.com', 'l.instagram.com'], url: 'https://www.instagram.com/vaultillion/', state: 'To do', note: 'Account made. First reel still to post' },
+  { name: 'WebGame', from: ['webgame.gg'], url: 'https://webgame.gg', state: 'In review', note: 'Sent 1 Jan. Checked by hand' },
+  { name: 'Post My Game', from: ['postmygame.com'], url: 'https://postmygame.com', state: 'To do', note: 'Sent 1 Jan. Needs the email confirmed' },
+  { name: 'What to Play Now', from: ['whattoplaynow.com'], url: 'https://whattoplaynow.com', state: 'To do', note: 'Filled in. Needs the emailed code' },
   { name: 'Goldles', from: ['goldles.com'], url: 'https://www.goldles.com/suggest', state: 'To do', note: 'You submit this one' },
   { name: 'itch.io feedback board', from: [], url: 'https://itch.io/board/255031/get-feedback', state: 'To do', note: 'You write this one. Visitors count under itch.io' },
   { name: 'Reddit', from: ['reddit.com'], url: 'https://www.reddit.com/r/playmygame', state: 'To do', note: 'You post this one' },
