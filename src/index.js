@@ -1,5 +1,6 @@
 // Vaultillion server: a Cloudflare Worker. The Claude key lives here as a secret and never reaches a player.
-import { today, dayNumber, todaysSet, question, PER_DAY } from './questions.js';
+import { today, dayNumber, todaysSet, question, isVandy, VANDY_OPEN, PER_DAY } from './questions.js';
+import SEED from '../seed.sql';
 import { judge, score, parts, norm, LAUGH } from './judge.js';
 
 const FIRST = 20818;                              // day number of heist #1 (31 Dec 2026)
@@ -9,6 +10,16 @@ const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 // Players' votes pull the AI's rating toward what people think. The AI counts as five votes.
 const VOTE = [1, 5, 9], CROWD = '((a.funny * 5.0 + a.vsum) / (5 + a.votes))';
 const tierOf = r => (r >= LAUGH ? 4 : r >= 5.5 ? 3 : r >= 4 ? 2 : r >= 2 ? 1 : 0);
+
+// New starter ideas and answers load themselves after an update, once, so publishing needs no database step.
+let loaded = null;
+const load = DB => loaded ||= (async () => {
+  const v = await sha(SEED);
+  await DB.prepare('CREATE TABLE IF NOT EXISTS seeds (v TEXT PRIMARY KEY)').run();
+  if (!(await DB.prepare('INSERT OR IGNORE INTO seeds (v) VALUES (?)').bind(v).run()).meta.changes) return;
+  try { await DB.batch(SEED.split(/;\n/).filter(s => s.trim()).map(s => DB.prepare(s))); }
+  catch (e) { await DB.prepare('DELETE FROM seeds WHERE v = ?').bind(v).run(); throw e; }
+})().catch(e => { loaded = null; console.error('Starter answers did not load', e.message); });
 
 const view = a => ({
   q: a.q, text: a.text, s: a.score, n: a.prior, name: a.name || '', reply: a.reply,
@@ -33,9 +44,11 @@ export default {
       cookie = { 'set-cookie': `vp=${player}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}` };
     }
     const day = today(), DB = env.DB, route = req.method + ' ' + url.pathname;
-    const mine = async () => (await DB.prepare('SELECT a.*, i.name FROM answers a LEFT JOIN ideas i ON i.id = a.idea WHERE a.player = ? AND a.day = ? ORDER BY a.id').bind(player, day).all()).results;
+    const vandy = VANDY_OPEN && url.searchParams.has('vandy'), SECTION = `a.q ${vandy ? '' : 'NOT '}LIKE 'vu-%'`;   // the two sections never mix
+    const mine = async () => (await DB.prepare(`SELECT a.*, i.name FROM answers a LEFT JOIN ideas i ON i.id = a.idea WHERE a.player = ? AND a.day = ? AND ${SECTION} ORDER BY a.id`).bind(player, day).all()).results;
+    await load(DB);
     try {
-      if (route === 'GET /api/today') return json({ day, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day), run: (await mine()).map(view) }, 200, cookie);
+      if (route === 'GET /api/today') return json({ day, sections: VANDY_OPEN, heist: dayNumber(day) - FIRST + 1, questions: todaysSet(day, vandy).map(({ id, text, cue }) => ({ id, text, cue })), run: (await mine()).map(view) }, 200, cookie);
       if (route === 'POST /api/answer') {
         if (cookie['set-cookie']) return fail(400, 'Turn on cookies for this site, then reload the page.');
         return await answer(req, env, player, day);
@@ -44,10 +57,10 @@ export default {
         const run = await mine();
         if (run.length < PER_DAY) return fail(403, 'Finish today’s five questions first.');
         const total = run.reduce((t, a) => t + a.score, 0);
-        const others = (await DB.prepare('SELECT SUM(score) AS t FROM answers WHERE day = ? AND player IS NOT NULL AND player != ? GROUP BY player HAVING COUNT(*) = ?').bind(day, player, PER_DAY).all()).results;
+        const others = (await DB.prepare(`SELECT SUM(a.score) AS t FROM answers a WHERE a.day = ? AND a.player IS NOT NULL AND a.player != ? AND ${SECTION} GROUP BY a.player HAVING COUNT(*) = ?`).bind(day, player, PER_DAY).all()).results;
         // Only answers from earlier days: by now a copy counts as an old joke, so nobody gains by reading them.
-        const rate = (await DB.prepare('SELECT a.id, a.q, a.text FROM answers a WHERE a.show = 1 AND a.reports < 2 AND a.fits > 0 AND a.day < ?1 AND (a.player IS NULL OR a.player != ?2) AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.answer = a.id AND v.player = ?2) ORDER BY a.votes, RANDOM() LIMIT 5').bind(day, player).all()).results;
-        const best = (await DB.prepare(`SELECT a.q, a.text, a.votes, ${CROWD} AS rating FROM answers a WHERE a.show = 1 AND a.reports < 2 AND a.fits > 0 AND a.day < ? ORDER BY rating DESC, a.votes DESC LIMIT 15`).bind(day).all()).results;
+        const rate = (await DB.prepare(`SELECT a.id, a.q, a.text FROM answers a WHERE ${SECTION} AND a.show = 1 AND a.reports < 2 AND a.fits > 0 AND a.day < ?1 AND (a.player IS NULL OR a.player != ?2) AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.answer = a.id AND v.player = ?2) ORDER BY a.votes, RANDOM() LIMIT 5`).bind(day, player).all()).results;
+        const best = (await DB.prepare(`SELECT a.q, a.text, a.votes, ${CROWD} AS rating FROM answers a WHERE ${SECTION} AND a.show = 1 AND a.reports < 2 AND a.fits > 0 AND a.day < ? ORDER BY rating DESC, a.votes DESC LIMIT 15`).bind(day).all()).results;
         return json({
           beat: others.length >= 5 ? Math.round(100 * others.filter(o => o.t < total).length / others.length) : null, players: others.length + 1,
           rate: rate.map(a => ({ ...a, ask: question(a.q)?.text || '' })),
@@ -78,7 +91,7 @@ export default {
 async function answer(req, env, player, day) {
   const DB = env.DB, body = await req.json().catch(() => ({}));
   const q = String(body.q || ''), text = String(body.text || '').trim().slice(0, 200), n = norm(text);
-  const set = todaysSet(day).map(x => x.id);
+  const set = todaysSet(day, isVandy(q)).map(x => x.id);
   if (!set.includes(q)) return fail(409, 'That question has closed. Reload for today’s heist.');
   const had = () => DB.prepare('SELECT a.*, i.name FROM answers a LEFT JOIN ideas i ON i.id = a.idea WHERE a.player = ? AND a.day = ? AND a.q = ?').bind(player, day, q).first();
   const old = await had();
