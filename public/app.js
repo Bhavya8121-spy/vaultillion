@@ -2,11 +2,11 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const N=5,SEC=90,PR=[[75,'$1 thousand'],[175,'$1 million'],[275,'$1 billion'],[350,'$100 billion'],[425,'$1 trillion']];
-let set=[],heist=1,run=[],busy=false,ready=false,note='Waking MIDAS up…',s='home',timer=0,left=SEC,timed=true,draft='',after=null;
+let set=[],heist=1,run=[],busy=false,ready=false,note='Waking MIDAS up…',s='home',timer=0,left=SEC,timed=true,draft='',after=null,vandy=new URLSearchParams(location.search).has('vandy'),sections=false;
 const text=q=>set.find(x=>x.id===q)?.text||'',cue=q=>set.find(x=>x.id===q)?.cue||'';
 const total=()=>run.reduce((a,r)=>a+r.s,0);
 const prize=()=>{const t=total(),i=Math.max(PR.findLastIndex(p=>t>=p[0]),run.some(r=>r.laugh)?2:-1);return i<0?'$0':PR[i][1]};
-async function api(path,body){let r;try{r=await fetch('/api/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})}catch{throw Error('No connection. Check your internet and try again.')}
+async function api(path,body){let r;try{r=await fetch('/api/'+path+(vandy?'?vandy':''),body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})}catch{throw Error('No connection. Check your internet and try again.')}
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Something jammed. Try again in a moment.');return d}
 
 /* sound effects, made in the browser: "win" is a vault bolt, a cash register and coins; "up" is a lift bell; "no" is a dull clunk */
@@ -103,10 +103,12 @@ const aim=()=>{const sm=innerWidth<700;return s==='home'?(sm?.56:.55):s==='play'
 let slow=false;const dig=(to,ms,f,sl)=>{slow=!!sl;from=depth;goal=to;dur=still?1:ms;t0=performance.now();onLand=f};
 
 /* ---- screens ---- */
+const label=()=>(vandy?'Vandy heist #':'Heist #')+heist;
 const hud=n=>`<div class="hud"><span>${n}</span><span>Depth ${Math.round(total())} m</span></div>`;
 function show(x){s=x;clearInterval(timer);$('app').className=x==='rate'||x==='best'?'end':x;$('app').scrollTop=0;({home,play,end,card,rate,best})[x]()}
 function home(){mood='bored';mark=null;depth=goal=0;t0=0;const done=run.length>=N;
- $('app').innerHTML=`<h1>Vaultillion</h1><p class="tag">Creative answers drill deeper</p><div class="gap"></div><button id="start" class="go" ${ready?'':'disabled'}>${done?'See today’s haul':run.length?'Carry on with today’s heist':'Start today’s heist'}</button><div class="row"><button data-open="how">How to play</button></div><p class="tag small" role="status">${esc(!ready?note:done?`Heist #${heist} done. New questions at midnight Eastern`:`Heist #${heist} · 5 questions · 1:30 each`)}</p>`;
+ $('app').innerHTML=`<h1>Vaultillion</h1><p class="tag">${vandy&&sections?'Vandy edition, for the people who miss the cookie':'Creative answers drill deeper'}</p><div class="gap"></div><button id="start" class="go" ${ready?'':'disabled'}>${done?'See today’s haul':run.length?'Carry on with today’s heist':'Start today’s heist'}</button><div class="row">${sections?`<button id="sec">${vandy?'Back to the main game':'Vanderbilt student?'}</button>`:''}<button data-open="how">How to play</button></div><p class="tag small" role="status">${esc(!ready?note:done?`${label()} done. New questions at midnight Eastern`:vandy?'5 campus questions · Made by a student, not by the university':`Heist #${heist} · 5 questions · 1:30 each`)}</p>`;
+ if($('sec'))$('sec').onclick=()=>{vandy=!vandy;ready=false;note='Waking MIDAS up…';run=[];after=null;draft='';history.replaceState(null,'',vandy?'?vandy':'/');home();start()};
  $('start').onclick=()=>{wake();draft='';depth=goal=cam=total();show(done?'end':'play')}}
 function play(){const q=set[run.length].id;mood='awake';mark=null;depth=goal=total();
  $('app').innerHTML=`${hud('Question '+(run.length+1)+' of '+N)}<div class="box"><h2 class="ask">${esc(text(q))}</h2><p class="dim">${esc(cue(q))}</p></div><div class="gap"></div><div class="time" id="time"><div><i></i></div><b id="clock"></b></div><form id="form"><textarea id="pitch" rows="2" maxlength="200" aria-label="Your answer" placeholder="Write your answer"></textarea><button class="go" id="go">Lock it in (Enter)</button><p class="err" id="err" role="alert" hidden></p></form>`;
@@ -127,9 +129,9 @@ function card(){const r=run.at(-1),i=tierOf(r),last=run.length>=N;depth=goal=tot
  if($('ic'))icon($('ic'),i);$('nx').onclick=()=>show(last?'end':'play');$('nx').focus({preventScroll:true})}
 const MARK=['🪙','💵','🟨','💎','👑'];
 function end(){const t=total(),nx=PR.find(p=>t<p[0]);mood=t>=275?'laugh':'awake';depth=goal=t;mark=null;
- $('app').innerHTML=`${hud('Heist #'+heist)}<div class="gap"></div><div class="box card"><p class="dim">You drilled ${t} of 500 metres and stole</p><h2 class="t2 money">${prize()}</h2><p class="dim">${t>=425?'That’s the whole vault. It’s pretend, but still.':run.some(r=>r.laugh)&&t<275?'MIDAS laughed, so you leave with at least $1 billion.':nx?`${nx[0]-t} metres short of ${nx[1]}`:''}</p><p id="beat"></p><ol class="log">${run.map(r=>`<li><canvas data-i="${tierOf(r)}"></canvas><span>${esc(r.text||'No answer')}<br><small>${esc(text(r.q))}</small></span><b class="t${tierOf(r)}">+${r.s}</b></li>`).join('')}</ol></div><button class="go" id="copy">Copy my result</button><div class="row"><button id="rt">Rate other answers</button><button id="bs">Best answers</button><button id="hm">Front page</button></div>`;
+ $('app').innerHTML=`${hud(label())}<div class="gap"></div><div class="box card"><p class="dim">You drilled ${t} of 500 metres and stole</p><h2 class="t2 money">${prize()}</h2><p class="dim">${t>=425?'That’s the whole vault. It’s pretend, but still.':run.some(r=>r.laugh)&&t<275?'MIDAS laughed, so you leave with at least $1 billion.':nx?`${nx[0]-t} metres short of ${nx[1]}`:''}</p><p id="beat"></p><ol class="log">${run.map(r=>`<li><canvas data-i="${tierOf(r)}"></canvas><span>${esc(r.text||'No answer')}<br><small>${esc(text(r.q))}</small></span><b class="t${tierOf(r)}">+${r.s}</b></li>`).join('')}</ol></div><button class="go" id="copy">Copy my result</button><div class="row"><button id="rt">Rate other answers</button><button id="bs">Best answers</button><button id="hm">Front page</button></div>`;
  document.querySelectorAll('.log canvas').forEach(e=>icon(e,+e.dataset.i));
- $('copy').onclick=e=>copy(`Vaultillion #${heist}\n${run.map(r=>r.s?MARK[tierOf(r)]:'⬛').join('')} ${t} m\nI stole ${prize()} (pretend money)\n${location.origin}`,e.target);
+ $('copy').onclick=e=>copy(`Vaultillion${vandy?' Vandy edition':''} #${heist}\n${run.map(r=>r.s?MARK[tierOf(r)]:'⬛').join('')} ${t} m\nI stole ${prize()} (pretend money)\n${location.origin}${vandy?'/?vandy':''}`,e.target);
  $('rt').onclick=()=>show('rate');$('bs').onclick=()=>show('best');$('hm').onclick=()=>show('home');
  const b=()=>{if(s==='end'&&after?.beat!=null)$('beat').textContent=`Deeper than ${after.beat}% of today’s ${after.players} finished heists`};
  after?b():api('after').then(d=>{after=d;b()},()=>{})}
@@ -157,5 +159,5 @@ $('tm').onclick=()=>{timed=!timed;try{localStorage.setItem('timer',timed?'on':'o
 
 
 size();home();requestAnimationFrame(loop);document.fonts?.ready.then(()=>txt='');document.fonts?.load?.('22px "Jersey 15"').then(()=>txt='',()=>{});
-const start=async()=>{try{const d=await api('today');set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){note=x.message;setTimeout(start,8000)}if(s==='home')home()};start();
+const start=async()=>{const v=vandy;try{const d=await api('today');if(v!==vandy)return;sections=!!d.sections;if(!sections)vandy=false;set=d.questions;heist=d.heist;run=d.run;ready=true}catch(x){if(v!==vandy)return;note=x.message;setTimeout(()=>v===vandy&&!ready&&start(),8000)}if(s==='home')home()};start();
 }
